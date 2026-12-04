@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from vision.calibration import point_pixels, rect_pixels, validate_profile, TARGETS
 from vision.state import get_game_state
@@ -18,8 +19,19 @@ class VisionContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_profile(self.profile(), 1000, 1000)
 
+    def test_oversized_overlapping_card_rois_and_opponent_targets_rejected(self):
+        bad = self.profile()
+        bad["cards"] = [[.1, .05, .9, .8]] * 4
+        with self.assertRaises(ValueError):
+            validate_profile(bad, 720, 1280)
+        bad = self.profile()
+        bad["targets"]["middle"] = [.5, .2]
+        with self.assertRaises(ValueError):
+            validate_profile(bad, 720, 1280)
+
     def test_state_contract_fails_closed_when_capture_unavailable(self):
-        state = get_game_state()
+        with patch("vision.capture.capture_selected", side_effect=RuntimeError("fixture: no visible game window")):
+            state = get_game_state()
         self.assertEqual(len(state["hand"]), 4)
         self.assertFalse(state["battle_active"])
         self.assertIsNone(state["elixir"])

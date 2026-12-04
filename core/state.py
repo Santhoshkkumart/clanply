@@ -11,6 +11,18 @@ class StateProvider(Protocol):
     def get_visual_report(self) -> dict[str, Any]: ...
 
 
+class VisionStateProvider:
+    """Lazy adapter to the OpenCV provider; import performs no capture."""
+
+    def get_game_state(self) -> dict[str, Any]:
+        from vision.state import get_game_state
+        return get_game_state()
+
+    def get_visual_report(self) -> dict[str, Any]:
+        from vision.state import get_visual_report
+        return get_visual_report()
+
+
 class MockStateProvider:
     """Deterministic state provider for dry-run development."""
 
@@ -47,13 +59,62 @@ class MockStateProvider:
 
 
 def validate_snapshot(state: dict[str, Any]) -> list[str]:
+    if not isinstance(state, dict):
+        return ["snapshot must be an object"]
     errors: list[str] = []
-    for key in ("frame_id", "captured_at", "battle_active", "window_focused", "viewport", "elixir", "hand", "positions"):
+    for key in ("frame_id", "captured_at", "battle_active", "window_focused", "window_handle", "viewport", "elixir", "elixir_confidence", "hand", "positions", "errors"):
         if key not in state:
             errors.append(f"missing {key}")
     viewport = state.get("viewport") or {}
-    if not all(isinstance(viewport.get(k), int) and viewport[k] > 0 for k in ("width", "height")):
+    if not isinstance(viewport, dict) or not all(isinstance(viewport.get(k), int) and not isinstance(viewport.get(k), bool) and viewport[k] > 0 for k in ("width", "height")):
         errors.append("invalid viewport dimensions")
+    if isinstance(viewport, dict) and not all(isinstance(viewport.get(k), int) and not isinstance(viewport.get(k), bool) for k in ("left", "top")):
+        errors.append("invalid desktop viewport origin")
     if not isinstance(state.get("hand"), list) or len(state.get("hand", [])) != 4:
         errors.append("hand must contain four slots")
+    else:
+        for expected, slot in enumerate(state["hand"], 1):
+            if not isinstance(slot, dict) or slot.get("slot") != expected:
+                errors.append("hand slots must be objects numbered 1 through 4")
+                break
+            if slot.get("name") is not None and not isinstance(slot.get("name"), str):
+                errors.append("card name must be text or null")
+                break
+            if slot.get("name") is None and slot.get("cost") is not None:
+                errors.append("unknown cards must have null cost")
+                break
+            cost = slot.get("cost")
+            if cost is not None and (not isinstance(cost, int) or isinstance(cost, bool) or not 0 <= cost <= 10):
+                errors.append("invalid card cost")
+                break
+            confidence = slot.get("confidence")
+            if not isinstance(confidence, (int, float)) or isinstance(confidence, bool) or not 0 <= confidence <= 1:
+                errors.append("invalid card confidence")
+                break
+            center = slot.get("center")
+            if center is not None and (not isinstance(center, (list, tuple)) or len(center) != 2 or any(not isinstance(p, int) or isinstance(p, bool) for p in center)):
+                errors.append("invalid card center")
+                break
+    if not isinstance(state.get("captured_at"), (int, float)) or isinstance(state.get("captured_at"), bool):
+        errors.append("invalid capture timestamp")
+    if not isinstance(state.get("battle_active"), bool) or not isinstance(state.get("window_focused"), bool):
+        errors.append("invalid battle or focus status")
+    elixir = state.get("elixir")
+    confidence = state.get("elixir_confidence")
+    if elixir is not None and (not isinstance(elixir, int) or isinstance(elixir, bool) or not 0 <= elixir <= 10):
+        errors.append("invalid elixir value")
+    if not isinstance(confidence, (int, float)) or isinstance(confidence, bool) or not 0 <= confidence <= 1:
+        errors.append("invalid elixir confidence")
+    if not isinstance(state.get("positions"), dict) or not isinstance(state.get("errors"), list):
+        errors.append("invalid positions or errors field")
+    if isinstance(state.get("positions"), dict):
+        for name, point in state["positions"].items():
+            if not isinstance(point, (list, tuple)) or len(point) != 2 or any(not isinstance(p, int) or isinstance(p, bool) for p in point):
+                errors.append(f"invalid target coordinates: {name}")
+                break
+    if state.get("battle_active") is True:
+        if not isinstance(state.get("window_handle"), int) or isinstance(state.get("window_handle"), bool):
+            errors.append("active battle has no valid window handle")
+        if state.get("errors"):
+            errors.append("active battle state contains errors")
     return errors

@@ -56,10 +56,13 @@ def capture_window(handle: int) -> tuple[Any, dict[str, Any]]:
     info = windows.get(int(handle))
     if info is None or info.minimized:
         raise RuntimeError("window is missing or minimized")
+    if not info.focused:
+        raise RuntimeError("game window is not focused; refusing an uncertain or occluded capture")
     try:
         import mss
         import numpy as np
         import win32gui
+        import win32con
         import cv2
     except ImportError as exc:
         raise RuntimeError("Capture requires mss, numpy, opencv-python and pywin32") from exc
@@ -70,7 +73,12 @@ def capture_window(handle: int) -> tuple[Any, dict[str, Any]]:
     bounds = {"left": sx, "top": sy, "width": ex-sx, "height": ey-sy}
     if bounds["width"] <= 0 or bounds["height"] <= 0:
         raise RuntimeError("window has an empty client area")
-    with mss.mss() as sct:
+    center = (sx + bounds["width"] // 2, sy + bounds["height"] // 2)
+    hit = win32gui.WindowFromPoint(center)
+    root = win32gui.GetAncestor(hit, win32con.GA_ROOT) if hit else 0
+    if root != info.handle:
+        raise RuntimeError("game viewport is occluded at its center; refusing capture")
+    with mss.MSS() as sct:
         raw = np.asarray(sct.grab(bounds))
     captured_at = time.monotonic()
     frame = cv2.cvtColor(raw, cv2.COLOR_BGRA2BGR)

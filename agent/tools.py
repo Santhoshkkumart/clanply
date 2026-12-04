@@ -7,7 +7,10 @@ from core.executor import DryRunExecutor
 from core.state import StateProvider
 
 TOOLS = [
-    {"name": "get_game_state", "description": "Read current authoritative hand and elixir."},
+    {"name": "get_game_state", "description": "Read current authoritative hand and elixir.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "get_visual_report", "description": "Request local Qwen observations of the latest screenshot; it does not recommend moves.",
+     "parameters": {"type": "object", "properties": {}}},
     {"name": "deploy_card", "description": "Deploy a card at a named legal location.",
      "parameters": {"type": "object", "properties": {"card": {"type": "string"}, "location": {"type": "string"}}, "required": ["card", "location"]}},
     {"name": "wait", "description": "Wait briefly before reading state again.",
@@ -67,7 +70,7 @@ class ToolRegistry:
     def wait(self, milliseconds: int) -> dict[str, Any]:
         if isinstance(milliseconds, bool) or not isinstance(milliseconds, int) or not 0 <= milliseconds <= 5000:
             return {"status": "rejected", "reason": "wait must be between 0 and 5000 ms"}
-        return {"status": "success", "reason": "wait skipped in mock/dry-run", "milliseconds": milliseconds}
+        return {"status": "dry_run", "reason": "wait not performed in dry-run mode", "milliseconds": milliseconds}
 
     def recommend_move(self, card: str, location: str, reason: str) -> dict[str, Any]:
         return {"status": "success", "recommendation": {"card": card, "location": location, "reason": reason}}
