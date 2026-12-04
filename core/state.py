@@ -34,7 +34,7 @@ class MockStateProvider:
             "elixir": 7, "elixir_confidence": 0.99,
             "hand": [
                 {"slot": i, "name": name, "cost": cost,
-                 "center": center, "confidence": 0.99}
+                 "center": center, "confidence": 0.99, "playable": True}
                 for i, (name, cost, center) in enumerate([
                     ("Valkyrie", 4, [180, 1120]), ("Fireball", 4, [300, 1120]),
                     ("Giant", 5, [420, 1120]), ("Arrows", 3, [540, 1120]),

@@ -2,17 +2,19 @@
 from __future__ import annotations
 
 from typing import Any, Callable
-from core.validator import validate_deployment
-from core.executor import DryRunExecutor
+from core.validator import validate_deployment, validate_slot_deployment
+from core.executor import DryRunExecutor, PyAutoGUIExecutor
 from core.state import StateProvider
 
 TOOLS = [
     {"name": "get_game_state", "description": "Read current authoritative hand and elixir.",
      "parameters": {"type": "object", "properties": {}}},
-    {"name": "get_visual_report", "description": "Request local Qwen observations of the latest screenshot; it does not recommend moves.",
+    {"name": "get_visual_report", "description": "Request OpenRouter visual observations of the latest screenshot; it does not recommend moves.",
      "parameters": {"type": "object", "properties": {}}},
     {"name": "deploy_card", "description": "Deploy a card at a named legal location.",
      "parameters": {"type": "object", "properties": {"card": {"type": "string"}, "location": {"type": "string"}}, "required": ["card", "location"]}},
+    {"name": "deploy_slot", "description": "Deploy the player-selected card slot 1-4 at a named legal location.",
+     "parameters": {"type": "object", "properties": {"slot": {"type": "integer"}, "location": {"type": "string"}}, "required": ["slot", "location"]}},
     {"name": "wait", "description": "Wait briefly before reading state again.",
      "parameters": {"type": "object", "properties": {"milliseconds": {"type": "integer"}}, "required": ["milliseconds"]}},
     {"name": "recommend_move", "description": "Show a suggestion without clicking.",
@@ -24,7 +26,7 @@ class ToolRegistry:
     def __init__(self, provider: StateProvider, executor: DryRunExecutor | None = None,
                  *, live: bool = False, emergency_stop: bool = False) -> None:
         self.provider = provider
-        self.executor = executor or DryRunExecutor()
+        self.executor = executor or (PyAutoGUIExecutor() if live else DryRunExecutor())
         self.live = live
         self.emergency_stop = emergency_stop
         self.deployments = 0
@@ -32,6 +34,7 @@ class ToolRegistry:
             "get_game_state": self.get_game_state,
             "get_visual_report": self.get_visual_report,
             "deploy_card": self.deploy_card,
+            "deploy_slot": self.deploy_slot,
             "wait": self.wait,
             "recommend_move": self.recommend_move,
         }
@@ -66,6 +69,19 @@ class ToolRegistry:
 
     def get_visual_report(self) -> dict[str, Any]:
         return {"status": "success", "report": self.provider.get_visual_report()}
+
+    def deploy_slot(self, slot: int, location: str) -> dict[str, Any]:
+        if isinstance(slot, bool) or not isinstance(slot, int) or not isinstance(location, str) or not location.strip():
+            return {"status": "rejected", "reason": "slot must be 1-4 and location must be non-empty"}
+        if self.deployments >= 2:
+            return {"status": "rejected", "reason": "deployment limit reached for this command"}
+        state = self.provider.get_game_state()
+        ok, reason, details = validate_slot_deployment(state, slot, location,
+                                                       emergency_stop=self.emergency_stop)
+        if not ok:
+            return {"status": "rejected", "reason": reason}
+        self.deployments += 1
+        return self.executor.deploy(state, details["slot"], details["target"], live=self.live)
 
     def wait(self, milliseconds: int) -> dict[str, Any]:
         if isinstance(milliseconds, bool) or not isinstance(milliseconds, int) or not 0 <= milliseconds <= 5000:

@@ -1,4 +1,13 @@
 {
-  "cards": [],
-  "note": "Populate with the player's agreed eight-card deck before recognition. No example deck is assumed."
+  "cards": [
+    { "name": "Barbarians", "cost": 5 },
+    { "name": "Cannon", "cost": 3 },
+    { "name": "Mega Minion", "cost": 3 },
+    { "name": "Arrows", "cost": 3 },
+    { "name": "Goblin Cage", "cost": 4 },
+    { "name": "Giant", "cost": 5 },
+    { "name": "Mini P.E.K.K.A", "cost": 4 },
+    { "name": "Fireball", "cost": 4 }
+  ],
+  "note": "Deck names and elixir costs read from the player's card deck.png screenshot. Local templates still need to be generated from gameplay captures."
 }

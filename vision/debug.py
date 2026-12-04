@@ -103,7 +103,7 @@ def main() -> None:
     p = sub.add_parser("detect"); p.add_argument("--image", required=True)
     p = sub.add_parser("live"); p.add_argument("--frames", type=int, default=10)
     sub.add_parser("state")
-    p = sub.add_parser("qwen"); p.add_argument("--image", required=True)
+    p = sub.add_parser("openrouter"); p.add_argument("--image", required=True)
     args = parser.parse_args()
     if args.command == "capture": _capture(args.window)
     elif args.command == "calibrate": _calibrate()
@@ -116,8 +116,8 @@ def main() -> None:
         for _ in range(max(1, args.frames)):
             state = get_game_state()
             print(json.dumps({"frame_id": state["frame_id"], "captured_at": state["captured_at"], "hand": state["hand"], "elixir": state["elixir"], "errors": state["errors"]}))
-    elif args.command == "qwen":
-        from .qwen_vision import analyze_image
+    elif args.command == "openrouter":
+        from .openrouter_vision import analyze_image
         start = time.monotonic()
         print(json.dumps(analyze_image(args.image), indent=2))
         print(f"elapsed_seconds={time.monotonic()-start:.3f}")

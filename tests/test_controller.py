@@ -141,6 +141,50 @@ class ControllerSafetyTests(unittest.TestCase):
         self.assertEqual(result["status"], "dry_run")
         self.assertEqual(calls, [])
 
+    def test_explicit_slot_text_deploys_the_player_selected_slot(self):
+        result = __import__("main").direct_command("play slot 2 at left bridge", self.tools)
+        self.assertEqual(result["status"], "dry_run")
+        self.assertEqual(self.executor.calls[-1][1]["slot"], 2)
+        self.assertEqual(self.executor.calls[-1][2], [160, 600])
+
+    def test_slot_deployment_rejects_non_playable_slot(self):
+        state = self.provider.get_game_state()
+        state["hand"][1]["playable"] = False
+        provider = CountingProvider(state)
+        tools = ToolRegistry(provider, self.executor)
+        result = tools.dispatch("deploy_slot", {"slot": 2, "location": "left_bridge"})
+        self.assertEqual(result["status"], "rejected")
+        self.assertIn("does not appear playable", result["reason"])
+
+    def test_live_executor_rechecks_focus_before_each_click(self):
+        from core.executor import PyAutoGUIExecutor
+        class Mouse:
+            def __init__(self): self.clicks = []
+            def click(self, x, y): self.clicks.append((x, y))
+        mouse = Mouse()
+        focus_reads = []
+        def focused(_handle):
+            focus_reads.append(True)
+            return len(focus_reads) == 1
+        executor = PyAutoGUIExecutor(mouse, focus_checker=focused, pause=lambda _seconds: None)
+        state = self.provider.get_game_state()
+        result = executor.deploy(state, state["hand"][0], [360, 800], live=True)
+        self.assertEqual(result["status"], "unverified")
+        self.assertEqual(len(mouse.clicks), 1)
+        self.assertEqual(mouse.clicks[0], (280, 1170))
+
+    def test_live_executor_dry_run_never_clicks(self):
+        from core.executor import PyAutoGUIExecutor
+        class Mouse:
+            def __init__(self): self.clicks = []
+            def click(self, x, y): self.clicks.append((x, y))
+        mouse = Mouse()
+        executor = PyAutoGUIExecutor(mouse, focus_checker=lambda _handle: True)
+        state = self.provider.get_game_state()
+        result = executor.deploy(state, state["hand"][0], [360, 800], live=False)
+        self.assertEqual(result["status"], "dry_run")
+        self.assertEqual(mouse.clicks, [])
+
     def test_model_tool_declarations_match_dispatch_allowlist(self):
         self.assertEqual({tool["name"] for tool in TOOLS}, set(self.tools.dispatch_map))
 

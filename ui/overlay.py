@@ -9,6 +9,9 @@ import ctypes
 from typing import Any
 
 from main import execute_command
+from agent.tools import ToolRegistry
+from core.executor import PyAutoGUIExecutor
+from core.state import VisionStateProvider
 
 
 BG = "#0b111b"
@@ -77,7 +80,7 @@ class ClanPlyOverlay:
 
         tk.Label(body, text="Battle companion", bg=BG, fg=TEXT,
                  font=("Segoe UI", 22, "bold")).pack(anchor="w")
-        tk.Label(body, text="A quick command surface for your match.", bg=BG,
+        tk.Label(body, text="Type a move such as: play slot 2 at left bridge", bg=BG,
                  fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w", pady=(4, 16))
 
         connection = tk.Frame(body, bg=CARD, padx=16, pady=14,
@@ -106,9 +109,17 @@ class ClanPlyOverlay:
         controls = tk.Frame(command_card, bg=CARD)
         controls.pack(fill="x")
         self.use_gemini = tk.BooleanVar(value=False)
-        tk.Checkbutton(controls, text="Use Gemini", variable=self.use_gemini,
-                       bg=CARD, fg=MUTED, selectcolor=ENTRY_BG, activebackground=CARD,
-                       activeforeground=TEXT, font=("Segoe UI", 9)).pack(side="left")
+        self.gemini_check = tk.Checkbutton(controls, text="Use Gemini", variable=self.use_gemini,
+                                           bg=CARD, fg=MUTED, selectcolor=ENTRY_BG,
+                                           activebackground=CARD, activeforeground=TEXT,
+                                           font=("Segoe UI", 9))
+        self.gemini_check.pack(side="left")
+        self.live_mode = tk.BooleanVar(value=False)
+        tk.Checkbutton(controls, text="Live deploy", variable=self.live_mode,
+                       bg=CARD, fg="#ffcf7a", selectcolor=ENTRY_BG,
+                       activebackground=CARD, activeforeground=TEXT,
+                       font=("Segoe UI", 9, "bold"),
+                       command=self._update_action_label).pack(side="left", padx=(10, 0))
         self.send_button = tk.Button(controls, text="Preview command",
                                      command=self._submit, bg=ACCENT, fg="#ffffff",
                                      activebackground="#0e927b", activeforeground="#ffffff",
@@ -121,10 +132,10 @@ class ClanPlyOverlay:
         state_card.pack(fill="x", pady=(0, 16))
         tk.Label(state_card, text="SAFE MODE", bg="#15352e", fg="#70dfc1",
                  font=("Segoe UI", 8, "bold")).pack(anchor="w")
-        tk.Label(state_card, text="Preview only - no game input is sent",
+        tk.Label(state_card, text="Preview is default; live deploy requires an explicit toggle",
                  bg="#15352e", fg="#d6f5eb", font=("Segoe UI", 10, "bold"),
                  anchor="w").pack(fill="x", pady=(6, 0))
-        tk.Label(state_card, text="Card recognition and live deployment are still being set up.",
+        tk.Label(state_card, text="Unclear battle state, card, elixir, or focus means no input is sent.",
                  bg="#15352e", fg="#9ec9be", font=("Segoe UI", 9),
                  anchor="w", wraplength=520, justify="left").pack(fill="x", pady=(5, 0))
 
@@ -135,17 +146,30 @@ class ClanPlyOverlay:
         tk.Label(activity_head, text="LOCAL", bg="#1b2b3c", fg=MUTED,
                  padx=8, pady=4, font=("Segoe UI", 8, "bold")).pack(side="right")
 
-        self.output = tk.Text(body, height=12, bg=CARD, fg=TEXT,
+        activity_log = tk.Frame(body, bg=CARD,
+                                highlightthickness=1, highlightbackground=EDGE)
+        activity_log.pack(fill="both", expand=True, pady=(8, 12))
+        self.output = tk.Text(activity_log, height=12, bg=CARD, fg=TEXT,
                               insertbackground=TEXT, relief="flat", wrap="word",
                               font=("Cascadia Mono", 9), padx=12, pady=12,
-                              highlightthickness=1, highlightbackground=EDGE,
-                              state="disabled")
-        self.output.pack(fill="both", expand=True, pady=(8, 12))
+                              state="disabled", yscrollcommand=lambda first, last:
+                              self.output_scrollbar.set(first, last))
+        self.output_scrollbar = tk.Scrollbar(activity_log, orient="vertical",
+                                             command=self.output.yview)
+        self.output.pack(side="left", fill="both", expand=True)
+        self.output_scrollbar.pack(side="right", fill="y")
         self._write("Ready. Preview checks a command and shows the result here.")
 
         self.footer_var = tk.StringVar(value="Open Clash Royale to attach this panel.")
         tk.Label(body, textvariable=self.footer_var, bg=BG, fg=MUTED,
                  font=("Segoe UI", 8), anchor="w").pack(fill="x")
+
+    def _update_action_label(self) -> None:
+        live = self.live_mode.get()
+        if live:
+            self.use_gemini.set(False)
+        self.gemini_check.configure(state="disabled" if live else "normal")
+        self.send_button.configure(text="Deploy typed move" if live else "Preview command")
 
     @staticmethod
     def _find_game_window() -> tuple[int | None, tuple[int, int, int, int] | None, bool]:
@@ -326,11 +350,13 @@ class ClanPlyOverlay:
         self.send_button.configure(state="disabled", text="Working...")
         self.link_var.set("PREPARING")
         hwnd = self._game_hwnd
+        live = self.live_mode.get()
+        use_gemini = self.use_gemini.get() and not live
         self._write(f"> {command}")
         threading.Thread(target=self._run_command,
-                         args=(command, self.use_gemini.get(), hwnd), daemon=True).start()
+                         args=(command, use_gemini, hwnd, live), daemon=True).start()
 
-    def _run_command(self, command: str, use_gemini: bool, hwnd: int) -> None:
+    def _run_command(self, command: str, use_gemini: bool, hwnd: int, live: bool = False) -> None:
         try:
             import time
             import win32gui
@@ -340,7 +366,10 @@ class ClanPlyOverlay:
             if win32gui.GetForegroundWindow() != hwnd:
                 self._result_queue.put(("error", "Windows did not focus the game; preview stopped."))
                 return
-            result = execute_command(command, no_llm=not use_gemini)
+            registry = (ToolRegistry(VisionStateProvider(), executor=PyAutoGUIExecutor(), live=True)
+                        if live else None)
+            result = execute_command(command, registry=registry,
+                                     no_llm=live or not use_gemini)
             self._result_queue.put(("result", result))
         except Exception as exc:
             self._result_queue.put(("error", f"Preview stopped safely: {type(exc).__name__}: {exc}"))
@@ -351,12 +380,15 @@ class ClanPlyOverlay:
                 kind, payload = self._result_queue.get_nowait()
                 if kind == "result":
                     self._write(json.dumps(payload, indent=2, ensure_ascii=False))
-                    self.link_var.set("PREVIEW DONE")
+                    status = payload.get("status") if isinstance(payload, dict) else None
+                    self.link_var.set("ACTION UNVERIFIED" if status == "unverified" else
+                                      "BLOCKED" if status == "rejected" else "PREVIEW DONE")
                 else:
                     self._write(str(payload))
                     self.link_var.set("STOPPED SAFELY")
                 self._busy = False
-                self.send_button.configure(state="normal", text="Preview command")
+                label = "Deploy typed move" if self.live_mode.get() else "Preview command"
+                self.send_button.configure(state="normal", text=label)
         except queue.Empty:
             pass
         self.root.after(100, self._poll_result)

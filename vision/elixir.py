@@ -16,8 +16,11 @@ def detect_elixir(crop: np.ndarray, maximum: int = 10) -> tuple[int | None, floa
         return None, 0.0
     active = column_fill >= 0.35
     fraction = float(np.count_nonzero(active) / active.size)
-    # Confidence is high when columns are clearly above or below the fill cutoff,
-    # and low when many columns sit near the ambiguous boundary.
-    confidence = float(np.clip(np.mean(np.abs(column_fill - 0.35) / 0.65), 0, 1))
+    # Score whether columns are clearly filled or empty. The old distance-to-
+    # threshold score capped empty/low-elixir readings near 0.54, below the
+    # caller's 0.55 cutoff, so early-game elixir was always reported unknown.
+    confidently_filled = column_fill >= 0.65
+    confidently_empty = column_fill <= 0.15
+    confidence = float(np.mean(confidently_filled | confidently_empty))
     # Floor the measured amount to avoid overstating spendable elixir.
     return min(maximum, int(fraction * maximum)), confidence
