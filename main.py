@@ -29,7 +29,7 @@ def direct_command(text: str, registry: ToolRegistry) -> dict[str, Any]:
         if len(locations) != 1:
             return {"status": "rejected", "reason": "command does not name exactly one known target"}
         return registry.dispatch("deploy_slot", {"slot": slot_number, "location": locations[0]})
-    normalized = re.sub(r"^(drop|play|deploy)\s+", "", normalized)
+    normalized = re.sub(r"^(drop|play|deploy|send|cast)\s+", "", normalized)
     matches: list[tuple[str, str]] = []
     for target in (state.get("positions") or {}):
         phrase = target.replace("_", " ").casefold()
