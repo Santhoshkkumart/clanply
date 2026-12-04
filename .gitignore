@@ -1,0 +1,5 @@
+config/calibration.json
+debug/vision/
+assets/cards/
+__pycache__/
+*.py[cod]
