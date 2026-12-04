@@ -15,7 +15,7 @@
 | G6 Gemini | BLOCKED (tool call) | `.venv\Scripts\python.exe main.py --check-api` (exit 0) | Local key is non-empty (not printed). The ignored `.env` selects `gemini-3.5-flash-lite`; the actual text-only check returned `OK` in 11.59s. Earlier attempts with `gemini-3.7-flash` returned 504 then 503. Real Gemini function calling remains unverified. Offline fake-client protocol tests pass. |
 | G7 Integrated command dry-run | BLOCKED | `.venv\Scripts\python.exe main.py --dry-run --command "Drop Giant in the middle" --no-llm` (exit 1) | Synthetic fixture dry-run passes and sends no input. The actual vision path rejected the live request (`command does not name exactly one known card in hand`); this is safe fail-closed behavior, not a successful deploy dry-run. No known hand cards are configured; real Gemini tool calling was not tested. |
 | G8 Authorized live input | NOT RUN | — | No live adapter is implemented; no authorized practice deployment was attempted. |
-| G9 Regression/release | BLOCKED | `.venv\Scripts\python.exe -m pytest -q`; `git diff --check`; `git status --short` | 17 offline tests pass; diff check passes. README and setup instructions were updated. Release remains NOT READY. The final implementation commit is recorded in the repository history. |
+| G9 Regression/release | BLOCKED | `.venv\Scripts\python.exe -m pytest -q`; `git diff --check`; `git status --short` | 17 offline tests pass; diff check passes. README and setup instructions were updated. Release remains NOT READY. Implementation commit: `f70ccd19ee51e546d626d990b996f9bb23c2488e`. |
 
 ## Changes made during verification
 
