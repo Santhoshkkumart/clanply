@@ -4,8 +4,10 @@ from __future__ import annotations
 import ctypes
 import math
 import queue
+import re
 import sys
 import threading
+import time
 import tkinter as tk
 from typing import Any
 
@@ -30,9 +32,14 @@ from ui.theme import (
     build_dynamic_deck,
 )
 from ui.widgets import CommandDeckPanel, CommandFeedbackPanel, RoyalHeaderBar, VoiceMicHub
+from ui.recommendations import make_recommendation, MAX_RECOMMENDATION_AGE
+from ui.runtime import configure_tk
+from config.paths import CARDS
 
 WINDOW_SCAN_INTERVAL_MS = 750
-VISION_POLL_INTERVAL_MS = 1800
+# OpenRouter free models allow 20 requests/minute. A 3.5s floor stays below
+# that cap; the controller increases it when inference is slower or throttled.
+VISION_POLL_INTERVAL_MS = 3500
 ANIMATION_INTERVAL_MS = 35
 PORTRAIT_ASPECT = 620 / 1028
 OPACITY_STEPS = (100, 90, 80)
@@ -84,6 +91,7 @@ class ClanPlyOverlay:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
             pass
+        configure_tk()
         self.root = tk.Tk()
         self.root.title("Royale Voice Controller")
         self.root.overrideredirect(True)
@@ -93,6 +101,9 @@ class ClanPlyOverlay:
         self.root.minsize(380, 136)
 
         self.assets = AssetLibrary()
+        self._window_icon = self.assets.get("emblems/crown_shield.png", 64, 64)
+        if self._window_icon is not None:
+            self.root.iconphoto(True, self._window_icon)
         self.voice = VoiceInputController()
         self.controller = CompanionController()
 
@@ -107,9 +118,15 @@ class ClanPlyOverlay:
         self._game_foreground = False
         self._last_geometry: str | None = None
         self._busy = False
+        self._analysis_active = False
+        self._analysis_after_id: str | None = None
         self._compact = False
         self._current_hand: list[dict[str, Any]] | None = None
         self._current_elixir: int | None = None
+        self._current_state: dict[str, Any] | None = None
+        self._recommendation: CommandCardSpec | None = None
+        self._recommendations_after = 0.0
+        self._recommendation_message = "Say or type 'Get ready for battle' to analyze a match."
 
         self._location_hook: int | None = None
         self._location_callback: Any = None
@@ -128,7 +145,6 @@ class ClanPlyOverlay:
         self._poll_window()
         self._poll_location_events()
         self._poll_events()
-        self._poll_vision()
         self._animate()
 
     def _build(self) -> None:
@@ -159,7 +175,29 @@ class ClanPlyOverlay:
         # Quick Voice Commands Deck
         self.deck = CommandDeckPanel(self.center, self.assets, self._on_card_command)
         self.deck.pack(fill="both", expand=True, pady=(0, 6))
-        self.deck.set_cards(build_dynamic_deck(None), live_hand=False, compact=False)
+        self.deck.show_message("Open a match, then press Get Ready.")
+
+        action_row = tk.Frame(self.center, bg=BG_NAVY)
+        action_row.pack(fill="x", pady=(0, 3))
+        self.ready_button = tk.Button(
+            action_row, text="Get Ready", command=self._toggle_analysis,
+            bg=CYAN, fg="#06122e", activebackground="#8cf4ff", activeforeground="#06122e",
+            relief="flat", bd=0, padx=9, pady=5, font=(FONT_DISPLAY, 9, "bold"), cursor="hand2",
+        )
+        self.ready_button.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        self.deploy_button = tk.Button(
+            action_row, text="Preview Move", command=self._deploy_recommendation,
+            bg=GOLD, fg="#1f1202", activebackground=GOLD_BRIGHT, activeforeground="#1f1202",
+            relief="flat", bd=0, padx=9, pady=5, font=(FONT_DISPLAY, 9, "bold"),
+            cursor="hand2", state="disabled",
+        )
+        self.deploy_button.pack(side="left", fill="x", expand=True, padx=(4, 0))
+        self.mode_hint = tk.Label(
+            self.center, text="Get Ready: OpenRouter reads the screen and recommends a move. Preview before deploying.",
+            bg=BG_NAVY, fg=TEXT_MUTED, font=(FONT_DISPLAY, 7), anchor="w", justify="left",
+            wraplength=480,
+        )
+        self.mode_hint.pack(fill="x", pady=(0, 4))
 
         # Live Command Feedback above microphone
         self.feedback = CommandFeedbackPanel(self.center, self.assets)
@@ -179,19 +217,19 @@ class ClanPlyOverlay:
         self.command_entry.bind("<Return>", lambda _e: self._submit_entry())
 
         self.gemini_check = tk.Checkbutton(
-            bar, text="Gemini", variable=self.use_gemini, bg=BG_PANEL, fg=TEXT_MUTED,
+            bar, text="Typed AI", variable=self.use_gemini, bg=BG_PANEL, fg=TEXT_MUTED,
             selectcolor="#09132b", activebackground=BG_PANEL, activeforeground=TEXT_PRIMARY,
-            font=(FONT_DISPLAY, 8),
+            font=(FONT_DISPLAY, 8), command=self._mode_changed,
         )
         self.gemini_check.pack(side="left", padx=(0, 2))
         self.mock_check = tk.Checkbutton(
             bar, text="Mock", variable=self.use_mock, bg=BG_PANEL, fg=TEXT_MUTED,
             selectcolor="#09132b", activebackground=BG_PANEL, activeforeground=TEXT_PRIMARY,
-            font=(FONT_DISPLAY, 8),
+            font=(FONT_DISPLAY, 8), command=self._mode_changed,
         )
         self.mock_check.pack(side="left", padx=(0, 2))
         self.live_check = tk.Checkbutton(
-            bar, text="Live", variable=self.live_mode, bg=BG_PANEL, fg=GOLD_BRIGHT,
+            bar, text="Live Deploy", variable=self.live_mode, bg=BG_PANEL, fg=GOLD_BRIGHT,
             selectcolor="#09132b", activebackground=BG_PANEL, activeforeground=GOLD_BRIGHT,
             font=(FONT_DISPLAY, 8, "bold"), command=self._toggle_live_mode,
         )
@@ -310,8 +348,31 @@ class ClanPlyOverlay:
         mode_lbl = ("LIVE" if self.live_mode.get() else
                     "MOCK" if (self.use_mock.get() or self._game_hwnd is None) else "VISION")
         self.header.set_connection(conn_state, conn_text, self._current_elixir, mode_lbl)
+        self._refresh_mode_hint()
+
+    def _refresh_mode_hint(self) -> None:
+        if self.live_mode.get():
+            text = "LIVE: OpenRouter recommends, you deploy. Typed AI is off; local checks remain active."
+        elif self.use_mock.get() or self._game_hwnd is None:
+            text = "Mock simulates moves. Turn Mock off for OpenRouter scans. Typed AI only parses typed commands."
+        else:
+            text = "OpenRouter reads the screen and recommends a move. Preview sends no clicks."
+        self.mode_hint.configure(text=text)
+        self.deploy_button.configure(text="Deploy Move" if self.live_mode.get() else "Preview Move")
+
+    def _mode_changed(self) -> None:
+        if self.use_mock.get() and self._analysis_active:
+            self._stop_analysis()
+        self._refresh_header_status()
+        self._refresh_deck()
 
     def _toggle_live_mode(self) -> None:
+        if self.live_mode.get() and self._game_hwnd is None:
+            self.live_mode.set(False)
+            self.feedback.set_feedback(command="Live Deploy", status="rejected",
+                                       reason="Open Clash Royale before enabling live input.")
+            self._refresh_header_status()
+            return
         if self.live_mode.get() and self.voice.is_listening:
             self.voice.close()
             self.live_mode.set(False)
@@ -325,19 +386,63 @@ class ClanPlyOverlay:
         self.gemini_check.configure(state="disabled" if live else "normal")
         self._refresh_header_status()
 
+    def _toggle_analysis(self) -> None:
+        if self._analysis_active:
+            self._stop_analysis()
+        else:
+            self._request_battle_analysis()
+
+    def _stop_analysis(self) -> None:
+        self._analysis_active = False
+        self._recommendations_after = time.monotonic()
+        self._recommendation = None
+        if self._analysis_after_id is not None:
+            try:
+                self.root.after_cancel(self._analysis_after_id)
+            except Exception:
+                pass
+            self._analysis_after_id = None
+        self.ready_button.configure(text="Get Ready")
+        if self._recommendation is None and self._game_hwnd is not None:
+            self._recommendation_message = "Move updates paused. Press Get Ready to resume."
+        self._refresh_mode_hint()
+        self._refresh_deck()
+
+    def _scan_once(self) -> None:
+        if self._game_hwnd is None or self._collapsed or self._busy:
+            return
+        self.controller.poll_vision_async(self._game_hwnd)
+
+    def _poll_vision(self) -> None:
+        self._analysis_after_id = None
+        if not self._analysis_active:
+            return
+        if self._game_hwnd is None:
+            self._stop_analysis()
+            return
+        self._scan_once()
+        self._analysis_after_id = self.root.after(self.controller.vision_poll_delay_ms(), self._poll_vision)
+
     def _poll_window(self) -> None:
         hwnd, rect, foreground = self._find_game_window()
         if hwnd is None or rect is None:
             if self._game_hwnd is not None:
                 self._unhook_location()
+                self._stop_analysis()
+                self._recommendation = None
+                self._recommendation_message = "Waiting for Clash Royale."
             self._game_hwnd = None
             self._game_foreground = False
+            self._refresh_deck()
         else:
             if hwnd != self._game_hwnd:
                 self._unhook_location()
                 self._game_hwnd = hwnd
                 self._hook_location(hwnd)
                 self.use_mock.set(False)
+                self._recommendation = None
+                self._recommendation_message = "Say or type 'Get ready for battle' to analyze this match."
+                self._refresh_deck()
             self._game_hwnd = hwnd
             self._game_foreground = foreground
             self._place_beside(rect)
@@ -442,32 +547,93 @@ class ClanPlyOverlay:
             self.root.geometry(geometry)
             self._last_geometry = geometry
 
-    # -- Dynamic hand/elixir vision polling --
-
-    def _poll_vision(self) -> None:
-        if self._game_hwnd is not None and not self._busy and not self._collapsed and not self.use_mock.get():
-            self.controller.poll_vision_async()
-        self.root.after(VISION_POLL_INTERVAL_MS, self._poll_vision)
-
     def _refresh_deck(self) -> None:
-        specs = build_dynamic_deck(self._current_hand)
-        live = bool(self._current_hand and any(s.get("name") for s in self._current_hand))
-        self.deck.set_cards(specs, live_hand=live, compact=self._compact)
+        if self._game_hwnd is None or self.use_mock.get():
+            self.deck.show_message("Open Clash Royale, then say or type 'Get ready for battle'.")
+        elif self._recommendation is not None:
+            self.deck.set_cards([self._recommendation], live_hand=True, compact=self._compact)
+        else:
+            self.deck.show_message(self._recommendation_message)
+        self._refresh_deploy_button()
+
+    def _refresh_deploy_button(self) -> None:
+        self.deploy_button.configure(
+            state="normal" if self._recommendation is not None else "disabled",
+            text="Deploy Move" if self.live_mode.get() else "Preview Move",
+        )
 
     # -- Voice & Command interactions --
 
     def _clear_placeholder(self, _event: object) -> None:
-        if self.command_entry.get().startswith("Type a command"):
+        if self.command_entry.get().startswith("Type a move"):
             self.command_entry.delete(0, "end")
 
     def _on_card_command(self, spec: CommandCardSpec) -> None:
-        self._dispatch_command(spec.command_text, parse_hint=(spec.card, spec.location))
+        if self._busy:
+            return
+        hint = (spec.card, spec.location)
+        if spec.slot is not None:
+            if self.live_mode.get() and spec is not self._recommendation:
+                return
+            age = time.monotonic() - (spec.generated_at or 0.0)
+            if age < 0 or age > MAX_RECOMMENDATION_AGE:
+                self._recommendation = None
+                self._recommendation_message = "Recommendation expired; say 'Get ready for battle' to refresh it."
+                self._refresh_deck()
+                return
+            self._dispatch_command(spec.command_text, parse_hint=hint,
+                                   slot_hint=(spec.slot, spec.card, spec.location, spec.cost))
+        else:
+            self._dispatch_command(spec.command_text, parse_hint=hint)
 
     def _submit_entry(self) -> None:
         text = self.command_entry.get().strip()
-        if not text or text.startswith("Type a command"):
+        if not text or text.startswith("Type a move"):
+            return
+        if self._is_battle_ready_phrase(text):
+            self._request_battle_analysis()
             return
         self._dispatch_command(text)
+
+    @staticmethod
+    def _is_battle_ready_phrase(text: str) -> bool:
+        normalized = " ".join(re.sub(r"[^\w\s]", "", text.lower().replace("-", " ")).split())
+        return normalized in {
+            "get ready for battle", "ready for battle", "get ready battle",
+            "analyze battle", "scan battle",
+        }
+
+    def _request_battle_analysis(self) -> None:
+        if self._busy:
+            self._recommendation_message = "Wait for the current move command to finish."
+            self._refresh_deck()
+            return
+        if self._game_hwnd is None:
+            self._recommendation_message = "Open Clash Royale first, then press Get Ready."
+            self._refresh_deck()
+            return
+        self.use_mock.set(False)
+        self._refresh_header_status()
+        if not self._analysis_active:
+            self._analysis_active = True
+            self.ready_button.configure(text="Stop Updates")
+            self._recommendation = None
+            self._recommendation_message = "Reading the match; refresh interval follows model speed..."
+        self._recommendation_message = "Reading the latest match frame..."
+        self._refresh_deck()
+        self.mic_hub.set_state("processing", "Analyzing battle...")
+        self.feedback.set_feedback(command="Get ready for battle", status="processing",
+                                   reason="Checking the latest frame and safe move.")
+        self._scan_once()
+        if self._analysis_after_id is None:
+            self._analysis_after_id = self.root.after(self.controller.vision_poll_delay_ms(), self._poll_vision)
+
+    def _deploy_recommendation(self) -> None:
+        if self._recommendation is None:
+            self.feedback.set_feedback(command="Move", status="rejected",
+                                       reason="Press Get Ready and wait for a move recommendation.")
+            return
+        self._on_card_command(self._recommendation)
 
     def _toggle_mic(self) -> None:
         if self._busy:
@@ -496,11 +662,21 @@ class ClanPlyOverlay:
         transcript, note = self.voice.stop_and_transcribe()
         self.controller.events.put(("transcript", (transcript, note)))
 
-    def _dispatch_command(self, command: str, parse_hint: tuple[str, str] | None = None) -> None:
+    def _dispatch_command(self, command: str, parse_hint: tuple[str, str] | None = None,
+                          slot_hint: tuple[int, str, str, int] | None = None) -> None:
+        if (slot_hint is None and self._recommendation is not None
+                and command.strip().casefold() == self._recommendation.command_text.casefold()):
+            self._on_card_command(self._recommendation)
+            return
         if self._busy:
             return
         self._cancel_reset_timer()
         self._busy = True
+        if self.live_mode.get():
+            self._recommendations_after = time.monotonic()
+            self._recommendation = None
+            self._recommendation_message = "Move submitted. Waiting for a new screen read."
+            self._refresh_deck()
         self.send_btn.configure(state="disabled")
         self.mic_hub.set_state("processing" if self.use_gemini.get() else "executing",
                                "Thinking..." if self.use_gemini.get() else "Executing...")
@@ -517,6 +693,7 @@ class ClanPlyOverlay:
             use_mock=(self.use_mock.get() or (self._game_hwnd is None)) and not self.live_mode.get(),
             game_hwnd=self._game_hwnd,
             live=self.live_mode.get(),
+            slot_hint=slot_hint,
             parse_hint=parse_hint,
         )
 
@@ -534,11 +711,16 @@ class ClanPlyOverlay:
                     if transcript:
                         self.command_entry.delete(0, "end")
                         self.command_entry.insert(0, transcript)
-                        self._dispatch_command(transcript)
+                        if self._is_battle_ready_phrase(transcript):
+                            self._request_battle_analysis()
+                        else:
+                            self._dispatch_command(transcript)
                     else:
                         self.mic_hub.set_state("idle", "Tap Mic or Pick Card")
                         self.feedback.set_feedback(command="Voice Input", status="idle", reason=note)
                 elif kind == "vision_snapshot" and isinstance(payload, dict):
+                    self._current_state = payload
+                    self.mic_hub.set_state("idle", "Tap Mic or Pick Card")
                     elixir = payload.get("elixir")
                     hand = payload.get("hand")
                     if elixir != self._current_elixir:
@@ -546,12 +728,60 @@ class ClanPlyOverlay:
                         self._refresh_header_status()
                     if isinstance(hand, list) and hand != self._current_hand:
                         self._current_hand = hand
+                    if (not payload.get("battle_active") or payload.get("errors")
+                            or payload.get("elixir") is None
+                            or (payload.get("minimum_deck_cost") is not None
+                                and payload["elixir"] < payload["minimum_deck_cost"])
+                            or not any(slot.get("playable") is True for slot in payload.get("hand", []))):
+                        self._recommendation = None
+                        if not payload.get("battle_active"):
+                            self._recommendation_message = "Waiting for an active battle."
+                        elif payload.get("elixir") is None:
+                            self._recommendation_message = "Elixir is unclear; no move suggestion yet."
+                        elif (payload.get("minimum_deck_cost") is not None
+                              and payload["elixir"] < payload["minimum_deck_cost"]):
+                            self._recommendation_message = (
+                                f"Saving elixir — at least {payload['minimum_deck_cost']} needed for this deck."
+                            )
+                        else:
+                            self._recommendation_message = "No hand card looks playable yet."
+                        self.feedback.set_feedback(command="Battle scan", status="idle",
+                                                   reason=self._recommendation_message)
                         self._refresh_deck()
+                    elif (self._recommendation is not None and self._recommendation.generated_at is not None
+                          and time.monotonic() - self._recommendation.generated_at > MAX_RECOMMENDATION_AGE):
+                        self._recommendation = None
+                        self._recommendation_message = "Recommendation expired; analyzing the latest frame."
+                        self._refresh_deck()
+                elif kind == "recommendation" and isinstance(payload, tuple):
+                    state, report = payload
+                    if (not self._analysis_active or self._busy
+                            or report.get("captured_at", 0) <= self._recommendations_after):
+                        continue
+                    from pathlib import Path
+                    import json
+                    deck_data = json.loads(CARDS.read_text(encoding="utf-8"))
+                    spec, message = make_recommendation(report, state, deck_data.get("cards", []))
+                    self._current_state = state
+                    self._recommendation = spec
+                    self._recommendation_message = message
+                    if spec is not None:
+                        self.feedback.set_feedback(command="Recommended move", status="idle",
+                                                   reason=spec.recommendation_reason,
+                                                   card=spec.card, location=spec.location)
+                    else:
+                        self.feedback.set_feedback(command="Battle scan", status="idle", reason=message)
+                    self.mic_hub.set_state("idle", "Tap Mic or Pick Card")
+                    self._refresh_deck()
         except queue.Empty:
             pass
         self.root.after(60, self._poll_events)
 
     def _handle_command_outcome(self, outcome: CommandOutcome) -> None:
+        if outcome.status == "unverified":
+            self._recommendations_after = time.monotonic()
+            self._recommendation = None
+            self._refresh_deck()
         self._busy = False
         self.send_btn.configure(state="normal")
         self.feedback.set_feedback(
@@ -568,6 +798,13 @@ class ClanPlyOverlay:
         elif outcome.status in {"success", "dry_run"}:
             lbl = "Dry-Run Ready" if outcome.status == "dry_run" else "Executed"
             self.mic_hub.set_state("success", lbl)
+            if outcome.status == "dry_run" and not self.use_mock.get():
+                self.feedback.set_feedback(
+                    command=outcome.command, status="dry_run",
+                    reason="Preview only. Enable Live to send this two-click move. " + outcome.reason,
+                    elapsed_ms=outcome.elapsed_ms, card=outcome.card,
+                    location=outcome.location,
+                )
             self._schedule_idle_reset(2400)
         else:
             self.mic_hub.set_state("error", outcome.reason)
@@ -596,6 +833,7 @@ class ClanPlyOverlay:
         self.root.after(ANIMATION_INTERVAL_MS, self._animate)
 
     def _close(self) -> None:
+        self._stop_analysis()
         self.voice.close()
         self._unhook_location()
         self.root.destroy()

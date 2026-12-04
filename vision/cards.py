@@ -21,6 +21,8 @@ def match_card(crop: np.ndarray, cards: list[dict[str, Any]], assets: str | Path
     scored: list[tuple[float, dict[str, Any]]] = []
     for card in cards:
         path = Path(assets) / f"{card['name']}.png"
+        if not path.is_file():
+            continue
         template = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
         if template is None:
             continue

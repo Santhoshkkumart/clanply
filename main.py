@@ -78,6 +78,8 @@ def main() -> int:
         return 0 if result.get("status") == "success" else 1
     if args.live and args.dry_run:
         parser.error("choose either --live or --dry-run")
+    if args.live and args.mock:
+        parser.error("--mock cannot be combined with --live")
     if not args.dry_run and not args.live:
         parser.error("choose --dry-run or explicitly arm --live")
     if args.live and not args.no_llm:

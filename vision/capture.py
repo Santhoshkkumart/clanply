@@ -92,7 +92,7 @@ def capture_selected(selector: str | None = None) -> tuple[Any, dict[str, Any]]:
     if selector:
         selected = [w for w in options if selector.casefold() in w.title.casefold() or str(w.handle) == selector]
     else:
-        selected = [w for w in options if w.focused]
+        selected = [w for w in options if w.title.casefold().startswith('clash royale -') and not w.minimized]
     if not selected:
         raise RuntimeError("No matching visible window; pass --window with part of its title or HWND")
     if len(selected) > 1:

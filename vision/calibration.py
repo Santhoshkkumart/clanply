@@ -9,6 +9,8 @@ TARGETS = ("middle", "left_bridge", "right_bridge", "left_lane", "right_lane", "
 
 
 def validate_profile(profile: dict[str, Any], width: int, height: int, tolerance: float = 0.015) -> None:
+    if not isinstance(profile, dict) or profile.get("fixture_only"):
+        raise ValueError("use a measured calibration profile, not the example fixture")
     if width <= 0 or height <= 0:
         raise ValueError("viewport dimensions must be positive")
     ratio = profile.get("viewport_aspect_ratio")
@@ -66,6 +68,8 @@ def rect_pixels(rect: list[float], width: int, height: int) -> tuple[int, int, i
 
 def load_profile(path: str | Path, width: int, height: int) -> dict[str, Any]:
     profile = json.loads(Path(path).read_text(encoding="utf-8"))
+    if profile.get("review_required"):
+        raise ValueError("AI calibration draft needs visual review before activation")
     validate_profile(profile, width, height)
     return profile
 

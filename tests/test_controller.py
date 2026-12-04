@@ -156,6 +156,18 @@ class ControllerSafetyTests(unittest.TestCase):
         self.assertEqual(result["status"], "rejected")
         self.assertIn("does not appear playable", result["reason"])
 
+    def test_slot_deployment_rejects_recommendation_if_recognized_hand_changed(self):
+        state = self.provider.get_game_state()
+        state["hand"][1].update(name="Giant", confidence=0.95, cost=5)
+        provider = CountingProvider(state)
+        tools = ToolRegistry(provider, self.executor)
+        result = tools.dispatch("deploy_slot", {
+            "slot": 2, "location": "left_bridge", "expected_cost": 3,
+            "expected_card": "Cannon",
+        })
+        self.assertEqual(result["status"], "rejected")
+        self.assertIn("hand slot changed", result["reason"])
+
     def test_live_executor_rechecks_focus_before_each_click(self):
         from core.executor import PyAutoGUIExecutor
         class Mouse:
@@ -168,10 +180,25 @@ class ControllerSafetyTests(unittest.TestCase):
             return len(focus_reads) == 1
         executor = PyAutoGUIExecutor(mouse, focus_checker=focused, pause=lambda _seconds: None)
         state = self.provider.get_game_state()
+        state["source"] = "vision"
         result = executor.deploy(state, state["hand"][0], [360, 800], live=True)
         self.assertEqual(result["status"], "unverified")
         self.assertEqual(len(mouse.clicks), 1)
         self.assertEqual(mouse.clicks[0], (280, 1170))
+
+    def test_live_executor_sends_card_then_target_when_all_checks_pass(self):
+        from core.executor import PyAutoGUIExecutor
+        class Mouse:
+            def __init__(self): self.clicks = []
+            def click(self, x, y): self.clicks.append((x, y))
+        mouse = Mouse()
+        executor = PyAutoGUIExecutor(mouse, focus_checker=lambda _handle: True,
+                                     pause=lambda _seconds: None)
+        state = self.provider.get_game_state()
+        state["source"] = "vision"
+        result = executor.deploy(state, state["hand"][0], [360, 800], live=True)
+        self.assertEqual(result["status"], "unverified")
+        self.assertEqual(mouse.clicks, [(280, 1170), (460, 850)])
 
     def test_live_executor_dry_run_never_clicks(self):
         from core.executor import PyAutoGUIExecutor

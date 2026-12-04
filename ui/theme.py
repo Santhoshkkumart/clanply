@@ -125,6 +125,9 @@ class CommandCardSpec:
     command_text: str
     glow_color: str
     kind: str = "troop"
+    slot: int | None = None
+    recommendation_reason: str = ""
+    generated_at: float | None = None
 
 
 DEFAULT_COMMAND_DECK: tuple[CommandCardSpec, ...] = (

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import time
 from typing import Any
+from config.paths import CALIBRATION, CARDS, CARD_TEMPLATES
 
 _frame_id = 0
 
@@ -15,32 +16,28 @@ def _empty(errors: list[str]) -> dict[str, Any]:
             "positions": {}, "errors": errors}
 
 
-def get_game_state() -> dict[str, Any]:
-    """Capture one frame and return a conservative snapshot; never call the vision model."""
-    global _frame_id
+def analyze_local_frame(frame: Any, meta: dict[str, Any], *, frame_id: int = 0) -> dict[str, Any]:
+    """Analyze supplied pixels for both live capture and repeatable replay checks."""
     try:
-        from .capture import capture_selected
         from .calibration import load_profile, point_pixels, rect_pixels
         from .cards import load_cards, match_card
         from .elixir import detect_elixir
         from .battle import detect_battle_active
         import cv2
-        from pathlib import Path
-        import json
-        frame, meta = capture_selected()
         h, w = frame.shape[:2]
-        _frame_id += 1
-        profile_path = Path("config/calibration.json")
+        profile_path = CALIBRATION
         if not profile_path.exists():
             result = _empty(["calibration profile unavailable"])
-            result.update(frame_id=_frame_id, window_handle=meta["handle"], window_focused=meta["focused"], viewport=meta["viewport"])
+            result.update(frame_id=frame_id, window_handle=meta["handle"], window_focused=meta["focused"], viewport=meta["viewport"])
             return result
         profile = load_profile(profile_path, w, h)
-        deck = load_cards("config/cards.json")
+        deck = load_cards(CARDS)
+        costs = [card.get("cost") for card in deck if isinstance(card.get("cost"), int)]
+        minimum_deck_cost = min(costs) if costs else None
         hand = []
         for slot, roi in enumerate(profile["cards"], 1):
             x1, y1, x2, y2 = rect_pixels(roi, w, h)
-            name, cost, confidence = match_card(frame[y1:y2, x1:x2], deck, "assets/cards")
+            name, cost, confidence = match_card(frame[y1:y2, x1:x2], deck, CARD_TEMPLATES)
             card_roi = frame[y1:y2, x1:x2]
             saturation = float(cv2.cvtColor(card_roi, cv2.COLOR_BGR2HSV)[:, :, 1].mean())
             hand.append({"slot": slot, "name": name, "cost": cost,
@@ -50,9 +47,10 @@ def get_game_state() -> dict[str, Any]:
         elixir, elixir_conf = detect_elixir(frame[y1:y2, x1:x2])
         positions = {key: point_pixels(value, w, h) for key, value in profile["targets"].items()}
         battle_active = detect_battle_active(frame, profile)
-        return {"frame_id": _frame_id, "captured_at": meta["captured_at"], "battle_active": battle_active,
+        return {"frame_id": frame_id, "captured_at": meta["captured_at"], "battle_active": battle_active,
                 "window_focused": bool(meta["focused"]), "window_handle": meta["handle"], "viewport": meta["viewport"],
                 "elixir": elixir if elixir_conf >= 0.55 else None, "elixir_confidence": elixir_conf,
+                "minimum_deck_cost": minimum_deck_cost,
                 "hand": hand, "positions": positions,
                 "errors": [] if battle_active and meta["focused"] else
                           (["battle screen not detected"] if meta["focused"] else ["game window is not focused"])}
@@ -60,18 +58,32 @@ def get_game_state() -> dict[str, Any]:
         return _empty([f"vision unavailable: {exc}"])
 
 
+def get_game_state() -> dict[str, Any]:
+    """Capture one frame; no model request or physical input."""
+    global _frame_id
+    try:
+        from .capture import capture_selected
+        frame, meta = capture_selected()
+        _frame_id += 1
+        return analyze_local_frame(frame, meta, frame_id=_frame_id)
+    except Exception as exc:
+        return _empty([f"vision unavailable: {exc}"])
+
+
 def get_visual_report() -> dict[str, Any]:
-    """Request OpenRouter visual analysis on demand; return errors if unavailable."""
+    """Extract the battle state and recommendation with OpenRouter."""
     global _frame_id
     _frame_id += 1
     report: dict[str, Any] = {"frame_id": _frame_id, "captured_at": time.monotonic(),
                               "enemy_troops": [], "battle_situation": "unknown", "errors": []}
     try:
         from .capture import capture_selected
-        from .openrouter_vision import analyze_frame
+        from agent.battle_pipeline import analyze_battle
+        from .cards import load_cards
         frame, _meta = capture_selected()
         report["captured_at"] = _meta["captured_at"]
-        report.update(analyze_frame(frame))
+        local = analyze_local_frame(frame, _meta, frame_id=_frame_id)
+        report.update(analyze_battle(frame, load_cards(CARDS), captured_at=_meta["captured_at"], local_state=local))
     except Exception as exc:
         report["errors"].append(str(exc))
     return report

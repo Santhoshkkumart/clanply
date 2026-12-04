@@ -336,7 +336,8 @@ class CommandCardTile(tk.Canvas):
         max_text_w = max(55, (loc_cx - loc_w // 2 - 6) - text_x)
         if w >= 238:
             line1 = f"{self.spec.verb} {self.spec.card}"
-            line2 = self.spec.location_label
+            line2 = (f"Slot {self.spec.slot} · {self.spec.location_label}"
+                     if self.spec.slot is not None else self.spec.location_label)
         else:
             line1 = self.spec.card
             line2 = f"{self.spec.verb} {self.spec.location_label}".replace("in the ", "in ").replace("on ", "on ")
@@ -384,10 +385,13 @@ class CommandDeckPanel(tk.Frame):
         c.create_polygon(x2 + 14, 7, x2 - 4, 7, x2 - 4, 27, x2 + 14, 27, x2 + 6, 17,
                          fill="#caa05a", outline=PARCHMENT_EDGE, width=1)
         draw_rounded_rect(c, x1, 4, x2, 30, 8, fill=PARCHMENT, outline=PARCHMENT_EDGE, width=2)
-        title = "Command Deck  (Live Hand)" if self._is_live_hand else "Command Deck"
+        title = "Recommended Move" if self._is_live_hand else "Command Deck"
         c.create_text(cx, 17, text=title, fill="#2f1c06", font=(FONT_DISPLAY, 9, "bold"))
 
     def set_cards(self, specs: list[CommandCardSpec], *, live_hand: bool = False, compact: bool = False) -> None:
+        if not specs:
+            self.show_message("No safe recommendation yet.")
+            return
         self._is_live_hand = live_hand
         self._compact = compact
         self._draw_ribbon()
@@ -406,12 +410,22 @@ class CommandDeckPanel(tk.Frame):
             tile.grid(row=idx // 2, column=idx % 2, sticky="ew", padx=3, pady=3)
             self._cards.append(tile)
 
+    def show_message(self, message: str) -> None:
+        self._is_live_hand = True
+        self._cards.clear()
+        for child in self.grid_frame.winfo_children():
+            child.destroy()
+        self._draw_ribbon()
+        tk.Label(self.grid_frame, text=message, bg=BG_NAVY, fg=TEXT_MUTED,
+                 font=(FONT_DISPLAY, 9), wraplength=360, justify="center").pack(
+                     fill="both", expand=True, padx=12, pady=8)
+
 
 class CommandFeedbackPanel(tk.Canvas):
     """Compact live command feedback panel: [Troop] -> [Location] -> [Status] + measured ms."""
 
     def __init__(self, parent: tk.Widget, assets: AssetLibrary) -> None:
-        super().__init__(parent, width=1, height=74, bg=BG_NAVY, highlightthickness=0, bd=0)
+        super().__init__(parent, width=1, height=118, bg=BG_NAVY, highlightthickness=0, bd=0)
         self.assets = assets
         self._command = "Ready for voice or quick command"
         self._card: str | None = None
@@ -502,10 +516,11 @@ class CommandFeedbackPanel(tk.Canvas):
             "rejected": "#fde68a",
             "error": "#fca5a5",
         }.get(self._status, TEXT_MUTED)
-        short_reason = self._reason if len(self._reason) <= 34 else self._reason[:31] + "..."
         avail = max(60, w - x_cursor - 10)
-        self.create_text(x_cursor, y_mid, text=f"{self._status.upper()}: {short_reason}",
+        self.create_text(x_cursor, y_mid, text=self._status.upper(),
                          anchor="w", fill=status_fg, font=(FONT_DISPLAY, 8, "bold"), width=avail)
+        self.create_text(12, 76, text=self._reason, anchor="nw", fill=status_fg,
+                         font=(FONT_DISPLAY, 8), width=w - 24)
 
 
 def ELECTRIC_BLUE_COLOR() -> str:

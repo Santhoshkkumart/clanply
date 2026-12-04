@@ -1,13 +1,37 @@
 {
   "cards": [
-    { "name": "Barbarians", "cost": 5 },
-    { "name": "Cannon", "cost": 3 },
-    { "name": "Mega Minion", "cost": 3 },
-    { "name": "Arrows", "cost": 3 },
-    { "name": "Goblin Cage", "cost": 4 },
-    { "name": "Giant", "cost": 5 },
-    { "name": "Mini P.E.K.K.A", "cost": 4 },
-    { "name": "Fireball", "cost": 4 }
+    {
+      "name": "Barbarians",
+      "cost": 5
+    },
+    {
+      "name": "Cannon",
+      "cost": 3
+    },
+    {
+      "name": "Mega Minion",
+      "cost": 3
+    },
+    {
+      "name": "Tombstone",
+      "cost": 3
+    },
+    {
+      "name": "Goblin Hut",
+      "cost": 4
+    },
+    {
+      "name": "Giant",
+      "cost": 5
+    },
+    {
+      "name": "Mini P.E.K.K.A",
+      "cost": 4
+    },
+    {
+      "name": "Fireball",
+      "cost": 4
+    }
   ],
-  "note": "Deck names and elixir costs read from the player's card deck.png screenshot. Local templates still need to be generated from gameplay captures."
+  "note": "Current deck corrected against live match and confirmed by player."
 }

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import math
 import time
 from typing import Any, Protocol
 
@@ -32,6 +33,7 @@ class MockStateProvider:
             "window_focused": True, "window_handle": 1,
             "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
             "elixir": 7, "elixir_confidence": 0.99,
+            "minimum_deck_cost": 3,
             "hand": [
                 {"slot": i, "name": name, "cost": cost,
                  "center": center, "confidence": 0.99, "playable": True}
@@ -48,6 +50,7 @@ class MockStateProvider:
 
     def get_game_state(self) -> dict[str, Any]:
         state = deepcopy(self.state)
+        state["source"] = "mock"
         state["captured_at"] = time.monotonic()
         return state
 
@@ -95,7 +98,9 @@ def validate_snapshot(state: dict[str, Any]) -> list[str]:
             if center is not None and (not isinstance(center, (list, tuple)) or len(center) != 2 or any(not isinstance(p, int) or isinstance(p, bool) for p in center)):
                 errors.append("invalid card center")
                 break
-    if not isinstance(state.get("captured_at"), (int, float)) or isinstance(state.get("captured_at"), bool):
+    if (not isinstance(state.get("captured_at"), (int, float))
+            or isinstance(state.get("captured_at"), bool)
+            or not math.isfinite(state["captured_at"])):
         errors.append("invalid capture timestamp")
     if not isinstance(state.get("battle_active"), bool) or not isinstance(state.get("window_focused"), bool):
         errors.append("invalid battle or focus status")

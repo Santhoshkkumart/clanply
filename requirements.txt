@@ -6,3 +6,7 @@ pytest
 mss
 numpy
 opencv-python
+faster-whisper
+sounddevice
+pillow
+pydantic

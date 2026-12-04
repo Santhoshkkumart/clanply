@@ -43,7 +43,14 @@ class PyAutoGUIExecutor:
             return
         import pyautogui
         pyautogui.FAILSAFE = True
-        pyautogui.click(x=x, y=y)
+        # An emulator can miss a press/release delivered in the same frame.
+        pyautogui.moveTo(x, y, _pause=False)
+        self.pause(0.05)
+        try:
+            pyautogui.mouseDown(button='left', _pause=False)
+            self.pause(0.10)
+        finally:
+            pyautogui.mouseUp(button='left', _pause=False)
 
     def deploy(self, state: dict[str, Any], slot: dict[str, Any], target: list[int], *, live: bool = False) -> dict[str, Any]:
         viewport = state["viewport"]
@@ -53,6 +60,8 @@ class PyAutoGUIExecutor:
         if not live:
             return {"status": "dry_run", "reason": "no physical input sent", "plan": plan}
 
+        if state.get("source") == "mock":
+            return {"status": "rejected", "reason": "mock state cannot authorize live input", "plan": plan}
         handle = state.get("window_handle")
         if not isinstance(handle, int) or isinstance(handle, bool) or not self.focus_checker(handle):
             return {"status": "rejected", "reason": "game focus changed; no input sent", "plan": plan}

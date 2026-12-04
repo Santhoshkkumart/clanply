@@ -2,17 +2,36 @@ from __future__ import annotations
 
 import time
 import unittest
+from unittest.mock import patch
 
 from agent.tools import ToolRegistry
 from core.state import MockStateProvider
 from main import direct_command
 from ui.assets import ASSETS_ROOT, AssetLibrary
-from ui.audio_listener import CompanionController
-from ui.overlay import ClanPlyOverlay
+from ui.audio_listener import CommandOutcome, CompanionController
+from ui.overlay import ClanPlyOverlay, VISION_POLL_INTERVAL_MS
 from ui.theme import DEFAULT_COMMAND_DECK, build_dynamic_deck
 
 
 class RoyaleUITests(unittest.TestCase):
+    @patch.object(ClanPlyOverlay, "_find_game_window", return_value=(None, None, False))
+    def test_get_ready_and_deploy_controls_use_safe_refresh_floor(self, _window):
+        self.assertEqual(VISION_POLL_INTERVAL_MS, 3500)
+        app = ClanPlyOverlay()
+        try:
+            self.assertEqual(app.ready_button.cget("text"), "Get Ready")
+            self.assertEqual(app.deploy_button.cget("state"), "disabled")
+            self.assertIn("Typed AI only parses typed commands", app.mode_hint.cget("text"))
+            self.assertIsNotNone(app._window_icon)
+        finally:
+            app._close()
+
+    def test_battle_ready_phrase_is_recognized_as_analysis_trigger(self):
+        self.assertTrue(ClanPlyOverlay._is_battle_ready_phrase("Get ready for battle"))
+        self.assertTrue(ClanPlyOverlay._is_battle_ready_phrase("Get ready for battle!"))
+        self.assertTrue(ClanPlyOverlay._is_battle_ready_phrase("  READY-for battle  "))
+        self.assertFalse(ClanPlyOverlay._is_battle_ready_phrase("play Giant at left bridge"))
+
     def test_assets_directory_has_required_artwork(self):
         required = [
             "characters/king.png",
@@ -92,11 +111,18 @@ class RoyaleUITests(unittest.TestCase):
             app.mic_hub.step_animation(0.2)
 
             # Execute a real mock dry-run card command
+            app.use_mock.set(True)
             app._on_card_command(DEFAULT_COMMAND_DECK[2])
             for _ in range(15):
                 app.root.update()
                 time.sleep(0.02)
             self.assertEqual(app.feedback._status, "dry_run")
+            app.use_mock.set(False)
+            app._handle_command_outcome(CommandOutcome(
+                command="Deploy Giant at middle", status="dry_run",
+                reason="no physical input sent", elapsed_ms=1.0,
+            ))
+            self.assertIn("Preview only", app.feedback._reason)
             self.assertIsNotNone(app.feedback._elapsed_ms)
             self.assertGreaterEqual(app.feedback._elapsed_ms, 0.0)
         finally:
