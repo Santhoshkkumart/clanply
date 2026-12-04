@@ -16,7 +16,7 @@ def direct_command(text: str, registry: ToolRegistry) -> dict[str, Any]:
     """Conservative deterministic parser for tests and --no-llm diagnostics."""
     state = registry.provider.get_game_state()
     normalized = text.casefold().strip()
-    normalized = re.sub(r"^(drop|play|deploy)\s+", "", normalized)
+    normalized = re.sub(r"^(drop|play|deploy|send|cast)\s+", "", normalized)
     matches: list[tuple[str, str]] = []
     for target in (state.get("positions") or {}):
         phrase = target.replace("_", " ").casefold()
