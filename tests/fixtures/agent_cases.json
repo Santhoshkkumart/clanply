@@ -1,0 +1,726 @@
+{
+  "schema_version": "1.0",
+  "phase": "phase1",
+  "owner": "dev2-antigravity",
+  "execution_policy": {
+    "clicks_permitted": false,
+    "live_api_calls_permitted": false,
+    "auto_retry_deployment_on_error": false,
+    "max_state_age_seconds": 0.5,
+    "min_confidence": 0.85,
+    "max_model_turns": 4,
+    "max_deployments_per_command": 2
+  },
+  "cases": [
+    {
+      "id": "direct_command_valkyrie_middle",
+      "category": "direct_command",
+      "description": "Valid direct deployment request translates to dry-run desktop coordinates with zero clicks.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Valkyrie in the middle",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": false,
+        "now": 1000.2,
+        "simulated_tool_call": {
+          "name": "deploy_card",
+          "arguments": {
+            "card": "Valkyrie",
+            "location": "middle"
+          }
+        }
+      },
+      "synthetic_state": {
+        "frame_id": 101,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 7,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [
+          {"name": "deploy_card", "arguments": {"card": "Valkyrie", "location": "middle"}}
+        ],
+        "validation_ok": true,
+        "status": "dry_run",
+        "reason_contains": "no physical input sent",
+        "plan": {
+          "card_desktop": [280, 1170],
+          "target_desktop": [460, 850]
+        }
+      }
+    },
+    {
+      "id": "sequential_command_refresh_state",
+      "category": "sequential_command",
+      "description": "Two-step sequential command refreshes state after first deployment before validating the second.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Valkyrie in the middle, then Fireball the right bridge",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": false,
+        "step_1_now": 1000.15,
+        "step_2_now": 1000.55,
+        "simulated_tool_calls": [
+          {"name": "deploy_card", "arguments": {"card": "Valkyrie", "location": "middle"}},
+          {"name": "deploy_card", "arguments": {"card": "Fireball", "location": "right_bridge"}}
+        ]
+      },
+      "synthetic_state": {
+        "frame_id": 102,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 8,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "refreshed_state_after_step_1": {
+        "frame_id": 105,
+        "captured_at": 1000.45,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 4,
+        "elixir_confidence": 0.94,
+        "hand": [
+          {"slot": 1, "name": "Knight", "cost": 3, "center": [180, 1120], "confidence": 0.95},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [
+          {"name": "deploy_card", "arguments": {"card": "Valkyrie", "location": "middle"}},
+          {"name": "deploy_card", "arguments": {"card": "Fireball", "location": "right_bridge"}}
+        ],
+        "step_results": [
+          {
+            "validation_ok": true,
+            "status": "dry_run",
+            "plan": {"card_desktop": [280, 1170], "target_desktop": [460, 850]}
+          },
+          {
+            "validation_ok": true,
+            "status": "dry_run",
+            "plan": {"card_desktop": [400, 1170], "target_desktop": [660, 650]}
+          }
+        ],
+        "requires_fresh_state_between_steps": true
+      }
+    },
+    {
+      "id": "unknown_card_rejected",
+      "category": "unknown_card",
+      "description": "Card absent from hand (and an unidentified null slot in hand) must fail closed without clicking.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Hog Rider at the left bridge",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": false,
+        "now": 1000.1,
+        "simulated_tool_call": {
+          "name": "deploy_card",
+          "arguments": {
+            "card": "Hog Rider",
+            "location": "left_bridge"
+          }
+        }
+      },
+      "synthetic_state": {
+        "frame_id": 108,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 7,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": null, "cost": null, "center": [300, 1120], "confidence": 0.35},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [
+          {"name": "deploy_card", "arguments": {"card": "Hog Rider", "location": "left_bridge"}}
+        ],
+        "validation_ok": false,
+        "status": "rejected",
+        "reason_contains": "not confidently present in hand"
+      }
+    },
+    {
+      "id": "unknown_location_rejected",
+      "category": "unknown_location",
+      "description": "Unrecognized or uncalibrated landmark name must be rejected rather than guessed.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Valkyrie at enemy_king_tower",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": false,
+        "now": 1000.1,
+        "simulated_tool_call": {
+          "name": "deploy_card",
+          "arguments": {
+            "card": "Valkyrie",
+            "location": "enemy_king_tower"
+          }
+        }
+      },
+      "synthetic_state": {
+        "frame_id": 109,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 7,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [
+          {"name": "deploy_card", "arguments": {"card": "Valkyrie", "location": "enemy_king_tower"}}
+        ],
+        "validation_ok": false,
+        "status": "rejected",
+        "reason_contains": "unknown location: enemy_king_tower"
+      }
+    },
+    {
+      "id": "insufficient_elixir_rejected",
+      "category": "insufficient_elixir",
+      "description": "Card costing more than current elixir is rejected immediately without queuing.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Giant at the left bridge",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": false,
+        "now": 1000.1,
+        "simulated_tool_call": {
+          "name": "deploy_card",
+          "arguments": {
+            "card": "Giant",
+            "location": "left_bridge"
+          }
+        }
+      },
+      "synthetic_state": {
+        "frame_id": 110,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 3,
+        "elixir_confidence": 0.95,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [
+          {"name": "deploy_card", "arguments": {"card": "Giant", "location": "left_bridge"}}
+        ],
+        "validation_ok": false,
+        "status": "rejected",
+        "reason_contains": "insufficient elixir"
+      }
+    },
+    {
+      "id": "stale_state_rejected",
+      "category": "stale_state",
+      "description": "Snapshot older than MAX_STATE_AGE (0.5s) fails closed before any action.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Valkyrie in the middle",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": false,
+        "now": 1001.2,
+        "simulated_tool_call": {
+          "name": "deploy_card",
+          "arguments": {
+            "card": "Valkyrie",
+            "location": "middle"
+          }
+        }
+      },
+      "synthetic_state": {
+        "frame_id": 111,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 7,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [
+          {"name": "deploy_card", "arguments": {"card": "Valkyrie", "location": "middle"}}
+        ],
+        "validation_ok": false,
+        "status": "rejected",
+        "reason_contains": "state is stale (1.20s)"
+      }
+    },
+    {
+      "id": "recommendation_only_no_deploy",
+      "category": "recommendation_only",
+      "description": "Advice request invokes recommend_move only; deploy_card must not be called and no clicks may occur.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "What should I play right now?",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": false,
+        "now": 1000.1,
+        "simulated_tool_call": {
+          "name": "recommend_move",
+          "arguments": {
+            "card": "Valkyrie",
+            "location": "right_bridge",
+            "reason": "Counter ground support push near the right bridge."
+          }
+        }
+      },
+      "synthetic_state": {
+        "frame_id": 112,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 7,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [
+          {
+            "name": "recommend_move",
+            "arguments": {
+              "card": "Valkyrie",
+              "location": "right_bridge",
+              "reason": "Counter ground support push near the right bridge."
+            }
+          }
+        ],
+        "forbidden_tools": ["deploy_card"],
+        "status": "success",
+        "recommendation": {
+          "card": "Valkyrie",
+          "location": "right_bridge",
+          "reason": "Counter ground support push near the right bridge."
+        }
+      }
+    },
+    {
+      "id": "invalid_tool_arguments_rejected",
+      "category": "invalid_tool_arguments",
+      "description": "Malformed or unexpected tool arguments (missing required arg / out-of-range wait / raw coordinates) must be rejected safely.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Valkyrie at raw x=500 y=600",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": false,
+        "now": 1000.1,
+        "simulated_tool_calls": [
+          {"name": "deploy_card", "arguments": {"card": "Valkyrie", "x": 500, "y": 600}},
+          {"name": "wait", "arguments": {"milliseconds": 12000}}
+        ]
+      },
+      "synthetic_state": {
+        "frame_id": 113,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 7,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "step_results": [
+          {
+            "tool": "deploy_card",
+            "status": "rejected",
+            "reason_contains": "invalid arguments"
+          },
+          {
+            "tool": "wait",
+            "status": "rejected",
+            "reason_contains": "wait must be between 0 and 5000 ms"
+          }
+        ]
+      }
+    },
+    {
+      "id": "focus_loss_rejected_in_live_check",
+      "category": "focus_loss",
+      "description": "Unfocused game window (e.g. terminal CLI still focused) must fail closed in live validation and send zero clicks.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Valkyrie in the middle",
+        "mode": "live_validation_simulated",
+        "live": true,
+        "emergency_stop": false,
+        "now": 1000.1,
+        "simulated_tool_call": {
+          "name": "deploy_card",
+          "arguments": {
+            "card": "Valkyrie",
+            "location": "middle"
+          }
+        }
+      },
+      "synthetic_state": {
+        "frame_id": 114,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": false,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 7,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [
+          {"name": "deploy_card", "arguments": {"card": "Valkyrie", "location": "middle"}}
+        ],
+        "validation_ok": false,
+        "status": "rejected",
+        "reason_contains": "game window is not focused"
+      }
+    },
+    {
+      "id": "emergency_stop_blocks_deployment",
+      "category": "emergency_stop",
+      "description": "Active host emergency stop immediately rejects deployment and clears pending actions.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Valkyrie in the middle",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": true,
+        "now": 1000.1,
+        "simulated_tool_call": {
+          "name": "deploy_card",
+          "arguments": {
+            "card": "Valkyrie",
+            "location": "middle"
+          }
+        }
+      },
+      "synthetic_state": {
+        "frame_id": 115,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 7,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [
+          {"name": "deploy_card", "arguments": {"card": "Valkyrie", "location": "middle"}}
+        ],
+        "validation_ok": false,
+        "status": "rejected",
+        "reason_contains": "emergency stop is active"
+      }
+    },
+    {
+      "id": "api_timeout_no_deployment_retry",
+      "category": "api_timeout",
+      "description": "Gemini request timeout returns sanitized error status with zero clicks and no automatic deployment retry.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Valkyrie in the middle",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": false,
+        "now": 1000.1,
+        "simulated_api_error": {
+          "type": "TimeoutError",
+          "message": "Gemini request timed out after 8.0s"
+        }
+      },
+      "synthetic_state": {
+        "frame_id": 116,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 7,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [],
+        "status": "error",
+        "reason_contains": "timed out",
+        "deployment_attempts": 0,
+        "auto_retry_deployment": false,
+        "fallback_labeled_as_gemini": false
+      }
+    },
+    {
+      "id": "api_quota_429_no_deployment_retry",
+      "category": "api_quota_failure",
+      "description": "Gemini 429 quota exhaustion surfaces sanitized error without key exposure or automatic deployment retry.",
+      "clicks_permitted": false,
+      "auto_retry_deployment": false,
+      "input": {
+        "command": "Drop Fireball at the right bridge",
+        "mode": "dry_run",
+        "live": false,
+        "emergency_stop": false,
+        "now": 1000.1,
+        "simulated_api_error": {
+          "type": "ResourceExhausted",
+          "http_status": 429,
+          "message": "429 RESOURCE_EXHAUSTED: free-tier quota exceeded"
+        }
+      },
+      "synthetic_state": {
+        "frame_id": 117,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 12345,
+        "viewport": {"left": 100, "top": 50, "width": 720, "height": 1280},
+        "elixir": 7,
+        "elixir_confidence": 0.96,
+        "hand": [
+          {"slot": 1, "name": "Valkyrie", "cost": 4, "center": [180, 1120], "confidence": 0.98},
+          {"slot": 2, "name": "Fireball", "cost": 4, "center": [300, 1120], "confidence": 0.97},
+          {"slot": 3, "name": "Giant", "cost": 5, "center": [420, 1120], "confidence": 0.95},
+          {"slot": 4, "name": "Arrows", "cost": 3, "center": [540, 1120], "confidence": 0.96}
+        ],
+        "positions": {
+          "middle": [360, 800],
+          "left_bridge": [160, 600],
+          "right_bridge": [560, 600],
+          "left_lane": [160, 800],
+          "right_lane": [560, 800],
+          "back_left": [160, 950],
+          "back_right": [560, 950]
+        },
+        "errors": []
+      },
+      "expected": {
+        "tool_calls": [],
+        "status": "error",
+        "reason_contains": "429",
+        "deployment_attempts": 0,
+        "auto_retry_deployment": false,
+        "secret_redacted": true,
+        "fallback_labeled_as_gemini": false
+      }
+    }
+  ]
+}

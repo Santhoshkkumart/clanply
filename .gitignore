@@ -1,5 +1,11 @@
-config/calibration.json
-debug/vision/
-assets/cards/
+.env
+.venv/
+venv/
 __pycache__/
 *.py[cod]
+.pytest_cache/
+config/calibration*.json
+debug/controller/*
+!debug/controller/.gitkeep
+debug/vision/
+assets/cards/
