@@ -1,0 +1,392 @@
+{
+  "schema_version": 1,
+  "fixture_only": true,
+  "synthetic_notice": "FIXTURE ONLY: all window handles, timestamps, card names, costs, elixir readings, and pixel coordinates in this file are synthetic test fixtures, not live captures.",
+  "contract_reference": "vision.state.get_game_state() -> dict",
+  "cases": {
+    "valid_example": {
+      "fixture_only": true,
+      "description": "Synthetic valid active battle frame with four recognized hand slots, high-confidence elixir, focused window, and calibrated 9:16 viewport.",
+      "evaluation_context": {
+        "reference_now": 1000.12,
+        "max_age_seconds": 0.5,
+        "expected_aspect_ratio": 0.5625,
+        "aspect_ratio_tolerance": 0.015,
+        "elixir_confidence_threshold": 0.55
+      },
+      "snapshot": {
+        "frame_id": 101,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 900101,
+        "viewport": {
+          "left": 100,
+          "top": 50,
+          "width": 720,
+          "height": 1280
+        },
+        "elixir": 7,
+        "elixir_confidence": 0.94,
+        "hand": [
+          {
+            "slot": 1,
+            "name": "Valkyrie",
+            "cost": 4,
+            "center": [94, 1146],
+            "confidence": 0.95
+          },
+          {
+            "slot": 2,
+            "name": "Fireball",
+            "cost": 4,
+            "center": [252, 1146],
+            "confidence": 0.92
+          },
+          {
+            "slot": 3,
+            "name": "Knight",
+            "cost": 3,
+            "center": [425, 1146],
+            "confidence": 0.91
+          },
+          {
+            "slot": 4,
+            "name": "Archers",
+            "cost": 3,
+            "center": [583, 1146],
+            "confidence": 0.89
+          }
+        ],
+        "positions": {
+          "middle": [360, 806],
+          "left_bridge": [180, 614],
+          "right_bridge": [540, 614],
+          "left_lane": [180, 806],
+          "right_lane": [540, 806],
+          "back_left": [180, 960],
+          "back_right": [540, 960]
+        },
+        "errors": []
+      },
+      "expected": {
+        "valid_for_execution": true,
+        "battle_active": true,
+        "window_focused": true,
+        "viewport_valid": true,
+        "stale": false,
+        "elixir_known": true,
+        "known_slots": [1, 2, 3, 4],
+        "unknown_slots": [],
+        "expected_action_outcome": "executable",
+        "notes": "All contract invariants satisfied; desktop click coordinates must add current viewport left/top offset at execution."
+      }
+    },
+    "unknown_card": {
+      "fixture_only": true,
+      "description": "Synthetic frame where slot 2 fails template threshold or runner-up margin (e.g. dimmed/animating card) and must remain null without guessing.",
+      "evaluation_context": {
+        "reference_now": 1000.3,
+        "max_age_seconds": 0.5,
+        "expected_aspect_ratio": 0.5625,
+        "aspect_ratio_tolerance": 0.015,
+        "elixir_confidence_threshold": 0.55
+      },
+      "snapshot": {
+        "frame_id": 102,
+        "captured_at": 1000.2,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 900101,
+        "viewport": {
+          "left": 100,
+          "top": 50,
+          "width": 720,
+          "height": 1280
+        },
+        "elixir": 6,
+        "elixir_confidence": 0.91,
+        "hand": [
+          {
+            "slot": 1,
+            "name": "Valkyrie",
+            "cost": 4,
+            "center": [94, 1146],
+            "confidence": 0.93
+          },
+          {
+            "slot": 2,
+            "name": null,
+            "cost": null,
+            "center": [252, 1146],
+            "confidence": 0.42
+          },
+          {
+            "slot": 3,
+            "name": "Knight",
+            "cost": 3,
+            "center": [425, 1146],
+            "confidence": 0.90
+          },
+          {
+            "slot": 4,
+            "name": "Archers",
+            "cost": 3,
+            "center": [583, 1146],
+            "confidence": 0.88
+          }
+        ],
+        "positions": {
+          "middle": [360, 806],
+          "left_bridge": [180, 614],
+          "right_bridge": [540, 614],
+          "left_lane": [180, 806],
+          "right_lane": [540, 806],
+          "back_left": [180, 960],
+          "back_right": [540, 960]
+        },
+        "errors": []
+      },
+      "expected": {
+        "valid_for_execution": true,
+        "battle_active": true,
+        "window_focused": true,
+        "viewport_valid": true,
+        "stale": false,
+        "elixir_known": true,
+        "known_slots": [1, 3, 4],
+        "unknown_slots": [2],
+        "expected_action_outcome": "executable_for_known_slots_only_reject_absent_card",
+        "notes": "Slot 2 preserves its slot index and center with name=null and cost=null. Commands targeting a known card (e.g. Valkyrie) may proceed; commands targeting an unconfirmed card must reject."
+      }
+    },
+    "low_confidence_elixir": {
+      "fixture_only": true,
+      "description": "Synthetic frame where elixir confidence (0.38) falls below the 0.55 threshold, requiring elixir=null rather than 0 or an overestimated integer.",
+      "evaluation_context": {
+        "reference_now": 1000.5,
+        "max_age_seconds": 0.5,
+        "expected_aspect_ratio": 0.5625,
+        "aspect_ratio_tolerance": 0.015,
+        "elixir_confidence_threshold": 0.55
+      },
+      "snapshot": {
+        "frame_id": 103,
+        "captured_at": 1000.4,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 900101,
+        "viewport": {
+          "left": 100,
+          "top": 50,
+          "width": 720,
+          "height": 1280
+        },
+        "elixir": null,
+        "elixir_confidence": 0.38,
+        "hand": [
+          {
+            "slot": 1,
+            "name": "Valkyrie",
+            "cost": 4,
+            "center": [94, 1146],
+            "confidence": 0.94
+          },
+          {
+            "slot": 2,
+            "name": "Fireball",
+            "cost": 4,
+            "center": [252, 1146],
+            "confidence": 0.91
+          },
+          {
+            "slot": 3,
+            "name": "Knight",
+            "cost": 3,
+            "center": [425, 1146],
+            "confidence": 0.90
+          },
+          {
+            "slot": 4,
+            "name": "Archers",
+            "cost": 3,
+            "center": [583, 1146],
+            "confidence": 0.87
+          }
+        ],
+        "positions": {
+          "middle": [360, 806],
+          "left_bridge": [180, 614],
+          "right_bridge": [540, 614],
+          "left_lane": [180, 806],
+          "right_lane": [540, 806],
+          "back_left": [180, 960],
+          "back_right": [540, 960]
+        },
+        "errors": []
+      },
+      "expected": {
+        "valid_for_execution": false,
+        "battle_active": true,
+        "window_focused": true,
+        "viewport_valid": true,
+        "stale": false,
+        "elixir_known": false,
+        "known_slots": [1, 2, 3, 4],
+        "unknown_slots": [],
+        "expected_action_outcome": "rejected",
+        "notes": "Unknown elixir must be null (not 0). Validator must reject deployment because spendable elixir cannot be verified."
+      }
+    },
+    "wrong_viewport": {
+      "fixture_only": true,
+      "description": "Synthetic fail-closed snapshot when captured client dimensions (1280x720 landscape/letterboxed) violate calibrated 9:16 aspect ratio.",
+      "evaluation_context": {
+        "reference_now": 1000.7,
+        "max_age_seconds": 0.5,
+        "expected_aspect_ratio": 0.5625,
+        "aspect_ratio_tolerance": 0.015,
+        "elixir_confidence_threshold": 0.55
+      },
+      "snapshot": {
+        "frame_id": 104,
+        "captured_at": 1000.6,
+        "battle_active": false,
+        "window_focused": true,
+        "window_handle": 900101,
+        "viewport": {
+          "left": 0,
+          "top": 0,
+          "width": 1280,
+          "height": 720
+        },
+        "elixir": null,
+        "elixir_confidence": 0.0,
+        "hand": [
+          {
+            "slot": 1,
+            "name": null,
+            "cost": null,
+            "center": null,
+            "confidence": 0.0
+          },
+          {
+            "slot": 2,
+            "name": null,
+            "cost": null,
+            "center": null,
+            "confidence": 0.0
+          },
+          {
+            "slot": 3,
+            "name": null,
+            "cost": null,
+            "center": null,
+            "confidence": 0.0
+          },
+          {
+            "slot": 4,
+            "name": null,
+            "cost": null,
+            "center": null,
+            "confidence": 0.0
+          }
+        ],
+        "positions": {},
+        "errors": [
+          "viewport aspect ratio does not match calibration"
+        ]
+      },
+      "expected": {
+        "valid_for_execution": false,
+        "battle_active": false,
+        "window_focused": true,
+        "viewport_valid": false,
+        "stale": false,
+        "elixir_known": false,
+        "known_slots": [],
+        "unknown_slots": [1, 2, 3, 4],
+        "expected_action_outcome": "rejected",
+        "notes": "Vision fails closed with battle_active=false, null elixir/cards, empty positions, and explicit aspect-ratio error."
+      }
+    },
+    "stale_frame": {
+      "fixture_only": true,
+      "description": "Synthetic snapshot whose monotonic captured_at timestamp (1000.0) is 1.25s old at reference_now (1001.25), exceeding the 0.5s freshness limit.",
+      "evaluation_context": {
+        "reference_now": 1001.25,
+        "max_age_seconds": 0.5,
+        "expected_aspect_ratio": 0.5625,
+        "aspect_ratio_tolerance": 0.015,
+        "elixir_confidence_threshold": 0.55
+      },
+      "snapshot": {
+        "frame_id": 105,
+        "captured_at": 1000.0,
+        "battle_active": true,
+        "window_focused": true,
+        "window_handle": 900101,
+        "viewport": {
+          "left": 100,
+          "top": 50,
+          "width": 720,
+          "height": 1280
+        },
+        "elixir": 8,
+        "elixir_confidence": 0.95,
+        "hand": [
+          {
+            "slot": 1,
+            "name": "Valkyrie",
+            "cost": 4,
+            "center": [94, 1146],
+            "confidence": 0.96
+          },
+          {
+            "slot": 2,
+            "name": "Fireball",
+            "cost": 4,
+            "center": [252, 1146],
+            "confidence": 0.92
+          },
+          {
+            "slot": 3,
+            "name": "Knight",
+            "cost": 3,
+            "center": [425, 1146],
+            "confidence": 0.91
+          },
+          {
+            "slot": 4,
+            "name": "Archers",
+            "cost": 3,
+            "center": [583, 1146],
+            "confidence": 0.90
+          }
+        ],
+        "positions": {
+          "middle": [360, 806],
+          "left_bridge": [180, 614],
+          "right_bridge": [540, 614],
+          "left_lane": [180, 806],
+          "right_lane": [540, 806],
+          "back_left": [180, 960],
+          "back_right": [540, 960]
+        },
+        "errors": []
+      },
+      "expected": {
+        "valid_for_execution": false,
+        "battle_active": true,
+        "window_focused": true,
+        "viewport_valid": true,
+        "stale": true,
+        "elixir_known": true,
+        "known_slots": [1, 2, 3, 4],
+        "unknown_slots": [],
+        "expected_action_outcome": "rejected",
+        "notes": "Snapshot payload looks internally healthy, but reference_now - captured_at = 1.25s > 0.5s max_age_seconds; controller validator must reject as stale."
+      }
+    }
+  }
+}
